@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <style>
+      .car {
+        width: 40px;
+        height: 100px;
+        position: absolute;
+      }
+      #car1 {
+        background-color: blue;
+      }
+      #car2 {
+        background-color: red;
+      }
+    </style>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Game Fr</title>
+    <div id="car1" class="car"></div>
+    <div id="car2" class="car"></div>
+  </head>
+  <body>
+    <script>
+      const audioContext = new (window.AudioContext ||
+        window.webkitAudioContext)();
+      let audioBuffer;
+      async function loadAudio(url) {
+        const response = await fetch(url);
+        const arrayBuffer = await response.arrayBuffer();
+        return await audioContext.decodeAudioData(arrayBuffer);
+      }
+      async function setupAudio() {
+        audioBuffer = await loadAudio("horn.mp3"); // Replace with your audio file
+      }
+
+      async function playSample(rate) {
+        if (!audioBuffer) {
+          await setupAudio();
+        }
+        const source = audioContext.createBufferSource();
+        source.buffer = audioBuffer;
+        source.playbackRate.value = rate;
+        source.connect(audioContext.destination);
+        source.start(0);
+      }
+
+      setupAudio();
+
+      const ws = new WebSocket("/");
+      const player1 = document.getElementById("car1");
+      const player2 = document.getElementById("car2");
+
+      let keys = {};
+      window.addEventListener("keydown", (e) => {
+        keys[e.key] = true;
+      });
+      window.addEventListener("keyup", (e) => {
+        keys[e.key] = false;
+      });
+
+      const maxVelocity = 600;
+      const accel = 600;
+      const turnSpeed = 180;
+      const drag = 400;
+      let beep = false;
+      let velocity = 0;
+      let x = 0,
+        y = 0,
+        rot = 90;
+
+      const DtR = (deg) => deg * (Math.PI / 180);
+
+      function wrap(v, n) {
+        return ((v % n) + n) % n;
+      }
+      let p2beep = false;
+      ws.onmessage = async (event) => {
+        const data = JSON.parse(await event.data.text());
+        player2.style.left = wrap(data.x, window.innerWidth) + "px";
+        player2.style.top = wrap(data.y, window.innerHeight) + "px";
+        player2.style.rotate = data.rot + "deg";
+        if (data.beep && !p2beep) {
+          playSample(Math.random() / 2 + 0.75);
+          p2beep = true;
+        } else if (!data.beep && p2beep) {
+          p2beep = false;
+        }
+      };
+
+      let lastTime = performance.now();
+
+      function gameLoop(now = performance.now()) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        let targetVelocity = 0;
+        if (keys["ArrowUp"]) targetVelocity += maxVelocity;
+        if (keys["ArrowDown"]) targetVelocity -= maxVelocity;
+        if (keys[" "] && !beep) {
+          playSample(Math.random() / 2 + 0.75);
+        }
+        beep = keys[" "];
+        if (velocity < targetVelocity) {
+          velocity = Math.min(velocity + accel * dt, targetVelocity);
+        } else if (velocity > targetVelocity) {
+          velocity = Math.max(velocity - accel * dt, targetVelocity);
+        }
+
+        if (!keys["ArrowUp"] && !keys["ArrowDown"]) {
+          if (velocity > 0) {
+            velocity = Math.max(velocity - drag * dt, 0);
+          } else if (velocity < 0) {
+            velocity = Math.min(velocity + drag * dt, 0);
+          }
+        }
+
+        if (keys["ArrowLeft"]) rot -= turnSpeed * dt;
+        if (keys["ArrowRight"]) rot += turnSpeed * dt;
+
+        const vx = Math.sin(DtR(rot)) * velocity;
+        const vy = -Math.cos(DtR(rot)) * velocity;
+
+        x += vx * dt;
+        y += vy * dt;
+
+        x = wrap(x, window.innerWidth);
+        y = wrap(y, window.innerHeight);
+        rot = wrap(rot, 360);
+
+        player1.style.left = x + "px";
+        player1.style.top = y + "px";
+        player1.style.rotate = rot + "deg";
+
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ x, y, rot, beep }));
+        }
+
+        requestAnimationFrame(gameLoop);
+      }
+
+      ws.onopen = () => {
+        console.log("Websocket connected — starting loop");
+        lastTime = performance.now();
+        requestAnimationFrame(gameLoop);
+      };
+    </script>
+  </body>
+</html>

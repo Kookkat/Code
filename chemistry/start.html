@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <style></style>
+  </head>
+  <body>
+    <label for="compound">Your Compound:</label><br />
+    <input type="text" id="compound" name="compound" /><br />
+    <button
+      type="button"
+      onclick="molarMass(document.getElementById('compound').value)"
+    >
+      Calculate
+    </button>
+    <span id="output"></span>
+    <script>
+      let periodic;
+      const output = document.getElementById("output");
+      async function loadperiodic() {
+        periodic = await fetch("/periodic.json")
+          .then((res) => res.json())
+          .then((d) => d.elements);
+      }
+      loadperiodic();
+      function molarMass(compound) {
+        var mass = [];
+        var compoundSplit = compound
+          .split(/([A-Z][a-z]{0,2})/)
+          .map((bit) => bit.trim())
+          .filter(Boolean);
+        if (
+          compoundSplit[0].match(/[A-z]*/) &&
+          compoundSplit[1].match(/[A-z*]/)
+        ) {
+          compoundSplit.unshift("1");
+        }
+        for (let i = 0; compoundSplit.length - 1 >= i; i++) {
+          if (compoundSplit[i].match(/([A-Z][a-z]{0,2})/)) {
+            const matchedamu = periodic.find(
+              (element) => element.symbol == compoundSplit[i]
+            )?.atomic_mass;
+            console.log(matchedamu);
+            mass.push(matchedamu);
+          } else {
+            var numOf = Number(compoundSplit[i]);
+            mass.push(numOf);
+          }
+        }
+        var realMass = 0;
+        if (mass.length / 2 !== Math.floor(mass.length / 2)) mass.push(1);
+        for (i = 0; i < mass.length; i += 2) {
+          realMass += mass[i] * mass[i + 1];
+        }
+        output.textContent = realMass;
+      }
+    </script>
+  </body>
+</html>
